@@ -83,3 +83,72 @@ This benchmark is the starting point for a continuous improvement cycle.
 -   **From Failures to Features:** The most common failure category from the `v0.0.1` benchmark will become the top priority for `v0.0.2`. For example, if subject-verb agreement is the biggest issue, new heuristics will be developed to address it.
 -   **Confidence Scoring:** Future versions will implement a "confidence score" for each transformation. Sentences that trigger known complex edge cases (like conjoined nouns) will receive a lower score.
 -   **User Strategies:** Users will be able to set a confidence threshold and choose a `strategy` (e.g., `exclude`, `flag_for_review`) to decide how the library should handle low-confidence transformations, making it safe for production pipelines.
+
+---
+
+## 7. Reproducible Environments and Separate Metrics (0.4.x)
+
+The lightweight path remains zero-dependency and is the only path required by
+default CI and the lightweight container. Optional backends stay behind extras.
+
+### Locked environments
+
+-   `uv.lock` is the canonical resolution.
+-   `requirements-dev.txt` is a hash-pinned export of the `dev` extra for tests,
+    lint, typing, and builds. It excludes spaCy, fastembed, LanguageTool,
+    datasets, and Java. CI installs from this file.
+-   `requirements-benchmark.txt` is a separate hash-pinned export of the
+    `dev,benchmark,nlp,semantic` extras for optional-backend evaluation. It
+    pins `en_core_web_sm` 3.8.0 alongside spaCy, fastembed, ONNX Runtime,
+    LanguageTool's Python wrapper, and datasets.
+-   `requirements-docs.txt` remains the exact-pinned documentation toolchain.
+-   The exports are generated, not hand-edited; see `CONTRIBUTING.md` for the
+    `uv export` commands.
+-   The manual `Optional backend evaluation` workflow installs the heavy lock
+    and requires every requested backend to run; required CI stays offline and
+    downloads no models.
+
+### Default offline benchmark profile
+
+`benchmarks/profiles/default-offline.json` is consumed by
+`tools/benchmark_coco.py --profile`. It selects the checked-in 250-caption
+COCO sample, the `default` strategy, and disables LanguageTool and embedding
+similarity. Deterministic checks cover sample size, changed-caption count
+(79), and the full output SHA-256; mismatches exit with code 3. Timings are
+reported but never asserted. The lightweight CI job and the container run this
+profile on a clean checkout.
+
+### Labeled sentence pairs and backend reporting
+
+`tests/fixtures/labeled_pairs.json` contains edit, leave-unchanged,
+proper-noun, and ambiguous pairs. Expected outputs and rationales are reviewer
+judgments, not ground truth. Ambiguous pairs are reported separately and are
+not scored.
+
+`tools/eval_labeled.py` runs the same pairs through the default, spaCy, and
+semantic paths after explicitly probing backend availability. Unavailable
+optional backends are reported with `skipped_cases` and a skip reason; their
+runtime fallback output is never scored as the requested backend. Reports
+separate correct edits, unwanted edits, missed edits, correct unchanged cases,
+latency, backend versions (spaCy and `en_core_web_sm`, fastembed, ONNX Runtime,
+selector snapshot revision, LanguageTool and Java), and an install-size
+inventory measured by `tools/measure_install_size.py`.
+
+### LanguageTool stays separate from edit correctness
+
+LanguageTool counts are fluency/grammar proxies and appear under
+`fluency_checks.languagetool` and a separate report section. They are never
+used for the labeled edit-correctness counts. `themself` is intentional in
+`nexttext` but flagged by LanguageTool, and results depend on the LanguageTool
+and Java versions, which are recorded rather than assumed.
+
+### Limitations
+
+-   English lexical rules miss context and coreference; the ambiguous pairs
+    are not a complete linguistic evaluation.
+-   Optional spaCy and semantic paths add install size and latency; these are
+    reported separately and are not normalized into a single score.
+-   Fluency on keyword-filtered COCO captions cannot establish bias reduction.
+-   In a lightweight environment the optional-backend tests are skipped by
+    design; the manual heavy workflow exercises them with a locked stack.
+

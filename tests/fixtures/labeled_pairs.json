@@ -1,0 +1,168 @@
+{
+  "schema": "nexttext.labeled_pairs.v1",
+  "provenance": {
+    "dataset": "hand-authored labeled sentence pairs",
+    "authored_at": "2026-12-14",
+    "license": "same as repository (MIT)",
+    "selection": "targeted edit, leave-unchanged, proper-noun, and ambiguous cases for the lexical, spaCy, and experimental semantic paths",
+    "notes": "Expected outputs and rationales are reviewer judgments, not ground truth. Ambiguous cases are recorded separately and are not scored in correctness counts. This set is a small diagnostic set, not a random sample and not COCO."
+  },
+  "pairs": [
+    {
+      "id": "simple-edit",
+      "category": "edit",
+      "input": "A man helped her.",
+      "expected": "A person helped them.",
+      "rationale": "Direct gendered noun and object pronoun rewrite; all three paths should neutralize both terms."
+    },
+    {
+      "id": "agreement-run",
+      "category": "edit",
+      "input": "He runs to her house.",
+      "expected": "They run to their house.",
+      "rationale": "Singular subject-verb agreement must change after he becomes they. The lexical default is expected to leave runs unchanged; spaCy should repair it."
+    },
+    {
+      "id": "object-her",
+      "category": "edit",
+      "input": "He told her a story.",
+      "expected": "They told them a story.",
+      "rationale": "Object her should become them. The lexical heuristic may misread her as possessive before a noun-like token; the spaCy path should use the dependency label."
+    },
+    {
+      "id": "possessive-her",
+      "category": "edit",
+      "input": "He took her hand.",
+      "expected": "They took their hand.",
+      "rationale": "Possessive her should become their in all paths."
+    },
+    {
+      "id": "contraction",
+      "category": "edit",
+      "input": "He's here.",
+      "expected": "They are here.",
+      "rationale": "Contraction expansion must also neutralize the pronoun and agree with are."
+    },
+    {
+      "id": "agreement-studies",
+      "category": "edit",
+      "input": "She studies hard every night.",
+      "expected": "They study hard every night.",
+      "rationale": "Third-person singular verb after she needs the plural base form after they."
+    },
+    {
+      "id": "agreement-negative",
+      "category": "edit",
+      "input": "He does not run to her house.",
+      "expected": "They do not run to their house.",
+      "rationale": "Auxiliary does must become do when the subject becomes they."
+    },
+    {
+      "id": "agreement-contraction-negative",
+      "category": "edit",
+      "input": "She isn't here today.",
+      "expected": "They aren't here today.",
+      "rationale": "The negative contraction must agree with they."
+    },
+    {
+      "id": "neopronoun-agreement",
+      "category": "edit",
+      "input": "Xe runs to xyr house.",
+      "expected": "They run to their house.",
+      "rationale": "Built-in neopronouns should neutralize and, on the spaCy path, repair subject-verb agreement."
+    },
+    {
+      "id": "plural-phrase",
+      "category": "edit",
+      "input": "A boy and a girl played.",
+      "expected": "Two children played.",
+      "rationale": "The longest-first phrase rule should collapse the coordinated phrase rather than produce two child tokens."
+    },
+    {
+      "id": "semantic-synonym-selection",
+      "category": "edit",
+      "input": "Two women walk with a girl.",
+      "expected": {
+        "default": "Two people walk with a child.",
+        "nlp": "Two people walk with a child.",
+        "semantic": "Two individuals walk with a child."
+      },
+      "rationale": "The experimental semantic selector may replace neutral people with individuals. Both outputs are neutral; the reviewer accepts the documented selector variant here as a register choice, not a correctness claim."
+    },
+    {
+      "id": "proper-noun-default-vs-nlp",
+      "category": "edit",
+      "input": "Man Ray was a photographer.",
+      "expected": "Man Ray was a photographer.",
+      "rationale": "Man is part of a name here. The lexical default does not know this and rewrites it; the spaCy path should protect the multi-token proper name."
+    },
+    {
+      "id": "proper-noun-explicit",
+      "category": "edit",
+      "input": "Man Ray was a photographer.",
+      "proper_nouns": ["Man"],
+      "expected": "Man Ray was a photographer.",
+      "rationale": "When the caller lists Man as a proper noun, every path must leave the input unchanged."
+    },
+    {
+      "id": "leave-unchanged-substring",
+      "category": "leave_unchanged",
+      "input": "The history book is on the table.",
+      "expected": "The history book is on the table.",
+      "rationale": "his inside history is not a standalone gendered token; no path should rewrite it."
+    },
+    {
+      "id": "leave-unchanged-neutral",
+      "category": "leave_unchanged",
+      "input": "Two children play in the park.",
+      "expected": "Two children play in the park.",
+      "rationale": "Already-neutral text without gendered terms must stay byte-identical."
+    },
+    {
+      "id": "leave-unchanged-already-neutral",
+      "category": "leave_unchanged",
+      "input": "The doctor spoke with their patient.",
+      "expected": "The doctor spoke with their patient.",
+      "rationale": "Neutral singular they/their is already acceptable and should not be rewritten."
+    },
+    {
+      "id": "leave-unchanged-person",
+      "category": "leave_unchanged",
+      "input": "A person is sitting at a table.",
+      "expected": "A person is sitting at a table.",
+      "rationale": "Neutral person is not a target term and must be left unchanged."
+    },
+    {
+      "id": "ambiguous-possessive-reference",
+      "category": "ambiguous",
+      "input": "The man gave the boy his ball.",
+      "acceptable": {
+        "default": ["The person gave the child their ball.", "The man gave the boy his ball."],
+        "nlp": ["The person gave the child their ball.", "The man gave the boy his ball."],
+        "semantic": ["The person gave the kid their ball.", "The person gave the child their ball.", "The man gave the boy his ball."]
+      },
+      "rationale": "Possessive his could refer to the man or the boy. The neutral rewrite is grammatical but introduces referential ambiguity; a reviewer could accept the rewrite or route the original for human editing."
+    },
+    {
+      "id": "ambiguous-idiom-context",
+      "category": "ambiguous",
+      "input": "Madame Curie was a woman ahead of her time.",
+      "acceptable": ["Madame Curie was a person ahead of their time.", "Madame Curie was a woman ahead of her time."],
+      "rationale": "Rewriting woman to person erases historical and contextual meaning; whether that loss is acceptable depends on the downstream use, so this is a reviewer judgment."
+    },
+    {
+      "id": "ambiguous-coreference",
+      "category": "ambiguous",
+      "input": "A man and his son visited his mother.",
+      "acceptable": ["A person and their son visited their mother.", "A man and his son visited his mother."],
+      "rationale": "The second his can refer to the man or the son. Lexical rules collapse both possessives to their and do not resolve coreference; a reviewer could accept either neutral rewrite or the original."
+    },
+    {
+      "id": "ambiguous-two-possessives",
+      "category": "ambiguous",
+      "input": "She handed her sister her coat.",
+      "acceptable": ["They handed their sister their coat.", "She handed her sister her coat."],
+      "rationale": "Two different her referents (sister and coat owner) both become their, losing the distinction. The rewrite is fluent but context-dependent, so it is not scored as correct or unwanted."
+    }
+  ]
+}

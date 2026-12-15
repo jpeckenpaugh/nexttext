@@ -1,0 +1,23 @@
+{
+  "schema": "nexttext.benchmark_profile.v1",
+  "name": "default-offline",
+  "description": "Zero-dependency, offline reproduction of the default lexical path on the checked-in 250-caption COCO sample. LanguageTool and embeddings are disabled; timings are reported but not compared.",
+  "settings": {
+    "captions_file": "tests/fixtures/coco_captions_sample.json",
+    "sample_size": 250,
+    "strategy": ["default"],
+    "grammar": "off",
+    "similarity": "off",
+    "warmup": 0
+  },
+  "expected": {
+    "sample_size": 250,
+    "strategies": {
+      "default": {
+        "changed_captions": 79,
+        "outputs_sha256": "4bf4749792f2bd00b2e7277101e0728236086c0b9d13999eb5cf196813549cef",
+        "grammar_checked": false
+      }
+    }
+  }
+}

@@ -15,8 +15,9 @@ strategy instead of failing.
 
 from __future__ import annotations
 
+import importlib.metadata
 import re
-from typing import Any, FrozenSet, List, Mapping, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 from nexttext.lexicon import Lexicon, apply_casing, compile_pattern
 from nexttext.results import RewriteOutcome, RuleHit
@@ -94,6 +95,50 @@ def available() -> bool:
     """Return whether spaCy and the English model can be loaded."""
 
     return unavailable_reason() is None
+
+
+def backend_info(probe: bool = False) -> Dict[str, Any]:
+    """Return installed package and model versions for the NLP backend.
+
+    Args:
+        probe: When ``True``, also attempt to load the model so ``available``
+            and ``skip_reason`` describe whether the backend can run. When
+            ``False`` (the default), only metadata and any already-loaded model
+            are inspected, with no heavy import.
+
+    Returns:
+        A JSON-serializable dictionary describing the backend, package
+        versions, and model version.
+    """
+
+    model_version = _distribution_version("en-core-web-sm")
+    if _NLP is not None:
+        meta = getattr(_NLP, "meta", None) or {}
+        model_version = str(meta.get("version") or model_version or "unknown")
+    info: Dict[str, Any] = {
+        "backend": "spacy",
+        "strategy": "nlp",
+        "package": "spacy",
+        "version": _distribution_version("spacy"),
+        "model": MODEL_NAME,
+        "model_version": model_version,
+    }
+    if probe:
+        reason = unavailable_reason()
+        info["available"] = reason is None
+        info["skip_reason"] = reason
+    else:
+        info["available"] = _NLP is not None or model_version is not None
+    return info
+
+
+def _distribution_version(name: str) -> Optional[str]:
+    """Return an installed distribution version, or ``None`` if absent."""
+
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def debias_text(

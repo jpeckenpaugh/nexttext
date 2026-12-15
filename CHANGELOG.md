@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Lock the lightweight dev/test environment with `uv.lock` and a hash-pinned
+  `requirements-dev.txt` export consumed by CI; add a separate pinned heavy
+  `requirements-benchmark.txt` for optional backends and benchmarks, including
+  the `en_core_web_sm` 3.8.0 model wheel. The default install and CI remain
+  free of spaCy, fastembed, LanguageTool, datasets, and Java.
+- Add a consumed default offline benchmark profile
+  (`benchmarks/profiles/default-offline.json`) with `--profile` support and
+  deterministic expectation checks in `tools/benchmark_coco.py`, plus a
+  stdlib-only CI job and a tested non-root lightweight `Dockerfile` that runs
+  the profile and asserts optional backends are absent.
+- Move LanguageTool metrics into a separate `fluency_checks.languagetool`
+  section and report model/backend versions; add `backend_info()` helpers to
+  the spaCy and semantic modules.
+- Add labeled sentence pairs covering edit, leave-unchanged, proper-noun, and
+  ambiguous cases, `tools/eval_labeled.py` with explicit backend probing and
+  skipped-case reporting, and `tools/measure_install_size.py` for separate
+  install-size measurements. Reviewer expectations are judgments, not ground
+  truth, and LanguageTool is not used for edit correctness.
 - Add a static documentation site built in CI and deployed to
   `https://nexttext.livive.net/docs/`, with API reference, cookbook,
   limitations, intended-use, theory, benchmark, and contribution pages sourced

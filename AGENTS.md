@@ -14,6 +14,6 @@
 
 ## Tooling
 - Configure project tooling through `pyproject.toml` when possible.
-- Keep `requirements-dev.txt` focused on tools needed for development and testing (e.g., linters, pytest).
+- Keep `requirements-dev.txt` generated from `uv.lock` as the locked `dev` extra (linters, pytest, build tools) and never hand-edit it; keep heavy benchmark/optional-backend pins in `requirements-benchmark.txt`. Do not add heavy backends to the default install or required lightweight CI.
 
 These guidelines apply to the entire repository unless a more specific `AGENTS.md` overrides them.

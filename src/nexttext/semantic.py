@@ -21,10 +21,21 @@ extra model and latency; see ``docs/decisions/advanced-backends.md``.
 
 from __future__ import annotations
 
+import importlib.metadata
 import itertools
 import math
 from dataclasses import replace
-from typing import Any, FrozenSet, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import (
+    Any,
+    Dict,
+    FrozenSet,
+    Iterator,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 from nexttext.lexicon import Lexicon, apply_casing
 from nexttext.results import RewriteOutcome, RuleHit
@@ -69,6 +80,88 @@ def available() -> bool:
     """Return whether the optional embedding backend can be loaded."""
 
     return unavailable_reason() is None
+
+
+def backend_info(probe: bool = False) -> Dict[str, Any]:
+    """Return installed package, runtime, and model details for the backend.
+
+    Args:
+        probe: When ``True``, attempt to load the embedding model so
+            ``available`` and ``skip_reason`` describe whether the backend can
+            run. When ``False`` (the default), only metadata and any already
+            loaded model are inspected.
+
+    Returns:
+        A JSON-serializable dictionary describing the selector model, package
+        versions, ONNX Runtime version, and any detectable model revision.
+    """
+
+    from nexttext import nlp
+
+    spacy_info = nlp.backend_info(probe=False)
+    revision = _selector_revision(_EMBEDDER)
+    info: Dict[str, Any] = {
+        "backend": "fastembed",
+        "strategy": "semantic",
+        "package": "fastembed",
+        "version": _distribution_version("fastembed"),
+        "onnxruntime_version": _distribution_version("onnxruntime"),
+        "model": MODEL_NAME,
+        "selector_revision": revision or "unrecorded",
+        "base_backend": "spacy" if spacy_info.get("model_version") else "lexical",
+        "base_backend_info": spacy_info,
+    }
+    if probe:
+        reason = unavailable_reason()
+        if reason is None:
+            base_reason = nlp.unavailable_reason()
+            if base_reason is not None:
+                reason = (
+                    "spaCy base backend is unavailable, so semantic would fall "
+                    f"back to lexical rewriting: {base_reason}"
+                )
+        info["available"] = reason is None
+        info["skip_reason"] = reason
+    else:
+        info["available"] = _EMBEDDER is not None
+    return info
+
+
+def _selector_revision(embedder: Optional[Any]) -> Optional[str]:
+    """Best-effort lookup of the selector model revision/snapshot identifier."""
+
+    if embedder is None:
+        return None
+    candidates: List[Any] = [embedder]
+    for attr in ("model", "_model", "text_embedding"):
+        child = getattr(embedder, attr, None)
+        if child is not None:
+            candidates.append(child)
+    for candidate in candidates:
+        for attr in ("revision", "_revision", "model_revision"):
+            value = getattr(candidate, attr, None)
+            if isinstance(value, str) and value:
+                return value
+        for path_attr in ("_model_dir", "_model_path"):
+            model_path = getattr(candidate, path_attr, None)
+            if not model_path:
+                continue
+            parts = str(model_path).replace("\\", "/").rstrip("/").split("/")
+            for part in reversed(parts):
+                if len(part) == 40 and all(
+                    character in "0123456789abcdef" for character in part.lower()
+                ):
+                    return f"{MODEL_NAME}@{part}"
+    return None
+
+
+def _distribution_version(name: str) -> Optional[str]:
+    """Return an installed distribution version, or ``None`` if absent."""
+
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def debias_text(

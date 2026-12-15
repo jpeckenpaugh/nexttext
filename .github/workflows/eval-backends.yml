@@ -1,0 +1,61 @@
+name: Optional backend evaluation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  labeled-eval:
+    name: Labeled evaluation (spaCy + semantic + LanguageTool)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java for local LanguageTool
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install pinned heavy benchmark/optional-backend environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements-benchmark.txt
+          python -m pip install --no-build-isolation --no-deps -e .
+
+      - name: Run labeled evaluation (all requested backends must run)
+        run: |
+          python tools/eval_labeled.py \
+            --require-all \
+            --output build/optional-eval/labeled-eval.json \
+            --report build/optional-eval/labeled-eval.md
+
+      - name: Run benchmark with spaCy, semantic, and local LanguageTool
+        run: |
+          python tools/benchmark_coco.py \
+            --captions-file tests/fixtures/coco_captions_sample.json \
+            --sample-size 250 \
+            --strategy default --strategy nlp --strategy semantic \
+            --grammar local --similarity fastembed --warmup 5 \
+            --output build/optional-eval/benchmark-heavy.json \
+            --report build/optional-eval/benchmark-heavy.md
+
+      - name: Measure install sizes
+        run: |
+          python tools/measure_install_size.py \
+            --output build/optional-eval/install-size.json
+
+      - name: Upload optional backend evaluation results
+        uses: actions/upload-artifact@v4
+        with:
+          name: optional-backend-eval
+          path: build/optional-eval/
+          if-no-files-found: error

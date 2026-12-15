@@ -38,8 +38,10 @@ python -m twine check dist/*
 - [ ] `python -m mypy`
 - [ ] `python -m build`
 - [ ] `python -m twine check dist/*`
-- [ ] Offline benchmark, if behavior changed:
-      `python tools/benchmark_coco.py --captions-file tests/fixtures/coco_captions_sample.json --grammar off`
+- [ ] Offline benchmark profile, if behavior changed:
+      `python tools/benchmark_coco.py --profile benchmarks/profiles/default-offline.json`
+- [ ] Labeled evaluation, if behavior changed:
+      `python tools/eval_labeled.py --strategies default nlp semantic`
 
 ## Required checks
 

@@ -31,17 +31,53 @@ cd nexttext
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+python -m pip install --require-hashes -r requirements-dev.txt
+python -m pip install --no-build-isolation --no-deps -e .
 ```
 
-`.[dev]` installs pytest, coverage, build, twine, ruff, mypy, Hypothesis,
-pandas, and PyYAML. The package itself has no runtime dependencies.
+The `[dev]` extra installs the build backend, pytest, coverage, build, twine,
+ruff, mypy, Hypothesis, pandas, and PyYAML. The package itself has no runtime
+dependencies, and the locked dev environment deliberately excludes spaCy,
+fastembed, LanguageTool, datasets, and Java.
 
-Optional extras are only needed for the features you are touching:
+### Locked environments
+
+`uv.lock` is the canonical resolution, and the checked-in requirements files are
+hash-pinned exports generated from `pyproject.toml` extras:
+
+- `requirements-dev.txt` — the lightweight `dev` extra for tests, lint, type
+  checks, and builds.
+- `requirements-benchmark.txt` — the heavy `dev,benchmark,nlp,semantic` stack
+  for optional-backend evaluation, including the pinned `en_core_web_sm` 3.8.0
+  model wheel.
+- `requirements-docs.txt` — documentation tooling only.
+
+Do not edit these files by hand. After changing extras in `pyproject.toml`,
+regenerate them:
 
 ```bash
-python -m pip install -e ".[nlp]"        # spaCy strategy
-python -m spacy download en_core_web_sm  # English model for .[nlp]
+uv lock
+uv export --frozen --extra dev --no-emit-project -o requirements-dev.txt
+uv export --frozen --extra dev --extra benchmark --extra nlp --extra semantic \
+    --no-emit-project -o requirements-benchmark.txt
+```
+
+For the pinned heavy optional-backend environment (only when touching spaCy,
+semantic selection, COCO fetching, or LanguageTool), use a separate virtual
+environment and the same hash-checked install:
+
+```bash
+python -m pip install --require-hashes -r requirements-benchmark.txt
+python -m pip install --no-build-isolation --no-deps -e .
+```
+
+Keep heavy backends optional. Do not add them to the default install or to the
+required lightweight CI path.
+
+Individual extras remain available for focused work:
+
+```bash
+python -m pip install -e ".[nlp]"        # spaCy strategy (+ pinned model wheel)
 python -m pip install -e ".[yaml]"       # YAML lexicons
 python -m pip install -e ".[pandas]"     # pandas accessor
 python -m pip install -e ".[hf]"         # Hugging Face Datasets helper
@@ -60,10 +96,14 @@ Run these from the repository root with the virtual environment active.
 | Types | `python -m mypy` |
 | Build distributions | `python -m build` |
 | Validate distributions | `python -m twine check dist/*` |
-| Offline benchmark | `python tools/benchmark_coco.py --captions-file tests/fixtures/coco_captions_sample.json --grammar off` |
+| Offline benchmark profile | `python tools/benchmark_coco.py --profile benchmarks/profiles/default-offline.json` |
+| Labeled evaluation | `python tools/eval_labeled.py --strategies default nlp semantic` |
+| Install-size inventory | `python tools/measure_install_size.py --output build/install-size.json` |
 
-These are the same checks CI runs. Fix failures locally before opening a pull
-request.
+These are the same lightweight checks CI runs. Fix failures locally before
+opening a pull request. The offline profile is stdlib-only and fails with exit
+code 3 when deterministic outputs (sample size, changed count, or output
+SHA-256) drift; timings are reported but never compared.
 
 ### Tests
 
@@ -98,27 +138,63 @@ python -m twine check dist/*
 The build must produce both an sdist and a wheel without warnings from
 `twine check`. Do not commit `dist/`; it is ignored.
 
-### Benchmark
+### Benchmark and labeled evaluation
 
-The benchmark is optional and requires the `benchmark` extra plus Java for the
-local LanguageTool checker. To run the full COCO sample:
-
-```bash
-python -m pip install -e ".[benchmark,dev,nlp]"
-python -m spacy download en_core_web_sm
-python tools/benchmark_coco.py --sample-size 1000 \
-    --strategy default --strategy nlp \
-    --output benchmarks/results/0.3.0.json
-```
-
-To avoid network access and LanguageTool, use the checked-in sample and turn
-grammar checking off:
+The default offline profile reproduces the default lexical path on the
+checked-in 250-caption COCO sample with no network, Java, spaCy, or embeddings:
 
 ```bash
 python tools/benchmark_coco.py \
-    --captions-file tests/fixtures/coco_captions_sample.json \
-    --grammar off \
-    --strategy default
+    --profile benchmarks/profiles/default-offline.json \
+    --output build/benchmark-profile/default-offline.json \
+    --report build/benchmark-profile/default-offline.md
+```
+
+A profile is a JSON file with `settings` supplying parser defaults and
+`expected` deterministic outputs. Explicit CLI flags override profile
+settings. The harness reports rewrite output, cost, and determinism separately
+from `fluency_checks.languagetool`; LanguageTool metrics are a fluency proxy,
+not edit correctness. Optional strategies that are unavailable are recorded
+under `skipped_strategies` with a reason and case count instead of being scored
+through runtime fallback.
+
+Labeled sentence pairs in `tests/fixtures/labeled_pairs.json` cover edit,
+leave-unchanged, and ambiguous cases. Expected outputs and rationales are
+reviewer judgments, not ground truth. Run the identical pairs through the
+default, spaCy, and semantic paths with:
+
+```bash
+# Lightweight environment: optional backends are reported as skipped.
+python tools/eval_labeled.py --strategies default nlp semantic \
+    --output build/benchmark-profile/labeled-eval.json
+
+# Heavy optional-backend environment: require every backend to run.
+python tools/eval_labeled.py --require-all \
+    --output build/optional-eval/labeled-eval.json
+```
+
+The report separates correct edits, unwanted edits, missed edits, correct
+unchanged cases, unscored ambiguous cases, latency, backend versions (spaCy and
+model, fastembed/onnxruntime, selector revision, LanguageTool/Java), and an
+install-size inventory from `tools/measure_install_size.py`.
+
+The lightweight container builds the package only, runs the default offline
+profile, and asserts spaCy, fastembed, and LanguageTool are absent:
+
+```bash
+docker build -t nexttext-light .
+docker run --rm nexttext-light
+```
+
+For the full COCO + LanguageTool benchmark, use the pinned heavy environment in
+a separate virtual environment. Local LanguageTool requires Java; the manual
+`Optional backend evaluation` workflow runs this path on demand.
+
+```bash
+python tools/benchmark_coco.py --sample-size 1000 \
+    --strategy default --strategy nlp \
+    --grammar local \
+    --output benchmarks/results/0.3.0.json
 ```
 
 Commit updated results only when the change intentionally affects benchmark
@@ -152,10 +228,16 @@ pass:
 - `test (3.12)`
 - `test (3.13)`
 
-Each `test` job runs pytest, ruff, mypy, `python -m build`, and
-`twine check`. The `Update badges` job only runs on pushes to `main` and is not
-a pull-request gate. Re-run a failed job after pushing a fix; do not disable or
-rename existing checks.
+Each `test` job installs the hash-pinned `requirements-dev.txt`, then runs
+pytest, ruff, mypy, `python -m build`, and `twine check`. Two lightweight jobs
+run alongside the matrix: `Benchmark profile (offline)` reproduces
+`benchmarks/profiles/default-offline.json` and runs the default labeled
+evaluation, and `Lightweight container` builds `Dockerfile`, runs the profile,
+and asserts optional backends are absent. They are stdlib-only and do not
+download models. The `Optional backend evaluation` workflow is manual only.
+The `Update badges` job only runs on pushes to `main` and is not a pull-request
+gate. Re-run a failed job after pushing a fix; do not disable or rename
+existing checks.
 
 ### Documentation and changelog
 
